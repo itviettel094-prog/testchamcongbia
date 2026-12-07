@@ -304,6 +304,7 @@
         <div id="noiNhieuWrap" style="display:none">
           <div style="font-size:11px;color:#6b7280;text-align:center;margin-bottom:3px">SUP được tick nhiều cửa hàng</div>
           <div id="noiNhieuList" style="max-height:170px;overflow-y:auto;border:1px solid #28a745;border-radius:8px;padding:6px"></div>
+          <div id="noiAnhList" style="margin-top:6px"></div>
         </div>
 
         <label>Địa chỉ</label>
@@ -1210,6 +1211,71 @@ function themOption(select, text, soThuTu) {
       if (nhieu) { veDsNoiNhieu(); capNhatDiaChiNhieu(); }
       else document.getElementById("diaChi").value = cuaHang[sel.value] || "";
     }
+    const anhNoi = {};
+    function nenAnh(file, cb) {
+      const rd = new FileReader();
+      rd.onload = function(ev) {
+        const im = new Image();
+        im.onload = function() {
+          const k = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight));
+          const c = document.createElement("canvas");
+          c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+          c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+          cb(c.toDataURL("image/jpeg", 0.7));
+        };
+        im.src = ev.target.result;
+      };
+      rd.readAsDataURL(file);
+    }
+    function veAnhNoi() {
+      const box = document.getElementById("noiAnhList");
+      const ds = layNoiDaChon();
+      Object.keys(anhNoi).forEach(function(k) { if (ds.indexOf(k) === -1) delete anhNoi[k]; });
+      box.innerHTML = "";
+      ds.forEach(function(n) {
+        const w = document.createElement("div");
+        w.style.cssText = "border:1px solid #d0e8d5;border-radius:8px;padding:6px;margin-bottom:6px;background:#f9fffb";
+        const t = document.createElement("div");
+        t.style.cssText = "font-size:.72rem;font-weight:700;color:#28a745;margin-bottom:4px";
+        t.textContent = "📷 " + n;
+        w.appendChild(t);
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;justify-content:center";
+        (anhNoi[n] || []).forEach(function(d, i) {
+          const b = document.createElement("div");
+          b.style.cssText = "position:relative;width:70px;height:56px";
+          b.innerHTML = '<img src="' + d + '" style="width:100%;height:100%;object-fit:cover;border-radius:6px">';
+          const x = document.createElement("button");
+          x.type = "button"; x.textContent = "✕";
+          x.style.cssText = "position:absolute;top:1px;right:1px;width:18px;height:18px;padding:0;margin:0;border-radius:50%;background:#dc3545;font-size:10px";
+          x.onclick = function() { anhNoi[n].splice(i, 1); veAnhNoi(); };
+          b.appendChild(x);
+          row.appendChild(b);
+        });
+        if ((anhNoi[n] || []).length < 3) {
+          const inp = document.createElement("input");
+          inp.type = "file"; inp.accept = "image/*"; inp.style.display = "none";
+          inp.onchange = function() {
+            const f = inp.files[0];
+            if (!f) return;
+            nenAnh(f, function(d) { (anhNoi[n] = anhNoi[n] || []).push(d); veAnhNoi(); });
+          };
+          const add = document.createElement("button");
+          add.type = "button"; add.textContent = "➕ Thêm ảnh";
+          add.style.cssText = "width:auto;margin:0;padding:6px 10px;background:#fff;color:#28a745;border:1.5px dashed #28a745";
+          add.onclick = function() { inp.click(); };
+          row.appendChild(inp); row.appendChild(add);
+        }
+        w.appendChild(row);
+        box.appendChild(w);
+      });
+    }
+    function layAnhGui() {
+      const out = [];
+      Object.keys(anhNoi).forEach(function(n) { (anhNoi[n] || []).forEach(function(d) { out.push({ noi: n, data: d }); }); });
+      return out;
+    }
+    document.getElementById("noiNhieuList").addEventListener("change", veAnhNoi);
     document.getElementById("pg").addEventListener("change", capNhatCheDoNoi);
     document.getElementById("sup").addEventListener("change", capNhatCheDoNoi);
     document.getElementById("noiNhieuList").addEventListener("change", capNhatDiaChiNhieu);
@@ -1316,6 +1382,10 @@ function themOption(select, text, soThuTu) {
       e.preventDefault();
       if (dangGui) return;
       if (laSupTuChon() && !layNoiDaChon().length) { showToast("Vui lòng chọn ít nhất 1 nơi làm việc.", true); return; }
+      if (laSupTuChon()) {
+        const thieu = layNoiDaChon().filter(function(n) { return !(anhNoi[n] && anhNoi[n].length); });
+        if (thieu.length) { showToast("Chưa có ảnh cho: " + thieu.join(", "), true); return; }
+      }
       dangGui = true;
 
       const btn = document.getElementById("btnSubmit");
@@ -1332,6 +1402,7 @@ function themOption(select, text, soThuTu) {
         pg: document.getElementById("pg").value,
         chuongTrinh: document.getElementById("chuongTrinh").value,
         noiLamViec: laSupTuChon() ? layNoiDaChon() : document.getElementById("noiLamViec").value,
+        anh: laSupTuChon() ? layAnhGui() : [],
         ngay: document.getElementById("ngay").value,
         adminToken: adminToken,
         ghiChu: document.getElementById("ghiChu").value.trim(),
@@ -1374,6 +1445,8 @@ function themOption(select, text, soThuTu) {
           document.getElementById("ngay").value = ngay;
           document.getElementById("pg").innerHTML = '<option value="">-- Chọn SUP trước --</option>';
           capNhatCheDoNoi();
+          Object.keys(anhNoi).forEach(function(k) { delete anhNoi[k]; });
+          veAnhNoi();
           document.getElementById("diaChi").value = "";
           kiemTraSoChoDuyet();
           showToast("✅ " + res.message);
