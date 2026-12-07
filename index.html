@@ -301,6 +301,10 @@
 
         <label>Nơi làm việc</label>
         <select id="noiLamViec" required><option value="">-- Chọn cửa hàng --</option></select>
+        <div id="noiNhieuWrap" style="display:none">
+          <div style="font-size:11px;color:#6b7280;text-align:center;margin-bottom:3px">SUP được tick nhiều cửa hàng</div>
+          <div id="noiNhieuList" style="max-height:170px;overflow-y:auto;border:1px solid #28a745;border-radius:8px;padding:6px"></div>
+        </div>
 
         <label>Địa chỉ</label>
         <input type="text" id="diaChi" readonly placeholder="Tự động hiện khi chọn cửa hàng">
@@ -1167,7 +1171,48 @@ function themOption(select, text, soThuTu) {
     document.getElementById("noiLamViec").addEventListener("change", function() {
       document.getElementById("diaChi").value = cuaHang[this.value] || "";
     });
-
+    let dsNoiNhieuDaVe = false;
+    function veDsNoiNhieu() {
+      if (dsNoiNhieuDaVe) return;
+      const box = document.getElementById("noiNhieuList");
+      const tmp = document.createElement("select");
+      themDsUuTien(tmp, Object.keys(cuaHang), UU_TIEN_CH, true);
+      box.innerHTML = "";
+      Array.from(tmp.options).forEach(function(o) {
+        const lb = document.createElement("label");
+        lb.style.cssText = "display:flex;align-items:center;gap:6px;margin:3px 0;font-size:.78rem;text-transform:none;text-align:left;cursor:pointer;color:" + (o.dataset.mau || "#28a745") + ";font-weight:" + (o.dataset.mau ? "700" : "600");
+        const cb = document.createElement("input");
+        cb.type = "checkbox"; cb.value = o.value; cb.className = "chonNoi";
+        cb.style.cssText = "width:16px;height:16px;flex:none;padding:0";
+        lb.appendChild(cb);
+        lb.appendChild(document.createTextNode(o.textContent));
+        box.appendChild(lb);
+      });
+      dsNoiNhieuDaVe = true;
+    }
+    function laSupTuChon() {
+      const s = document.getElementById("sup").value;
+      return !!s && document.getElementById("pg").value === s;
+    }
+    function layNoiDaChon() {
+      return Array.from(document.querySelectorAll("#noiNhieuList .chonNoi:checked")).map(function(c) { return c.value; });
+    }
+    function capNhatDiaChiNhieu() {
+      if (!laSupTuChon()) return;
+      document.getElementById("diaChi").value = layNoiDaChon().map(function(n) { return cuaHang[n] || ""; }).join(" | ");
+    }
+    function capNhatCheDoNoi() {
+      const nhieu = laSupTuChon();
+      const sel = document.getElementById("noiLamViec");
+      document.getElementById("noiNhieuWrap").style.display = nhieu ? "block" : "none";
+      sel.style.display = nhieu ? "none" : "";
+      sel.required = !nhieu;
+      if (nhieu) { veDsNoiNhieu(); capNhatDiaChiNhieu(); }
+      else document.getElementById("diaChi").value = cuaHang[sel.value] || "";
+    }
+    document.getElementById("pg").addEventListener("change", capNhatCheDoNoi);
+    document.getElementById("sup").addEventListener("change", capNhatCheDoNoi);
+    document.getElementById("noiNhieuList").addEventListener("change", capNhatDiaChiNhieu);
     document.getElementById("pg").addEventListener("change", function() {
       const gio = gioMacDinhPG[this.value];
       if (gio) {
@@ -1270,6 +1315,7 @@ function themOption(select, text, soThuTu) {
     document.getElementById("form").addEventListener("submit", function(e) {
       e.preventDefault();
       if (dangGui) return;
+      if (laSupTuChon() && !layNoiDaChon().length) { showToast("Vui lòng chọn ít nhất 1 nơi làm việc.", true); return; }
       dangGui = true;
 
       const btn = document.getElementById("btnSubmit");
@@ -1285,7 +1331,7 @@ function themOption(select, text, soThuTu) {
         sup: document.getElementById("sup").value,
         pg: document.getElementById("pg").value,
         chuongTrinh: document.getElementById("chuongTrinh").value,
-        noiLamViec: document.getElementById("noiLamViec").value,
+        noiLamViec: laSupTuChon() ? layNoiDaChon() : document.getElementById("noiLamViec").value,
         ngay: document.getElementById("ngay").value,
         adminToken: adminToken,
         ghiChu: document.getElementById("ghiChu").value.trim(),
@@ -1327,6 +1373,7 @@ function themOption(select, text, soThuTu) {
           document.getElementById("form").reset();
           document.getElementById("ngay").value = ngay;
           document.getElementById("pg").innerHTML = '<option value="">-- Chọn SUP trước --</option>';
+          capNhatCheDoNoi();
           document.getElementById("diaChi").value = "";
           kiemTraSoChoDuyet();
           showToast("✅ " + res.message);
