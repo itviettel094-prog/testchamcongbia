@@ -1157,6 +1157,10 @@ function themOption(select, text, soThuTu) {
         return;
       }
       pgSelect.innerHTML = '<option value="">-- Chọn PG --</option>';
+      const optSup = document.createElement("option");
+      optSup.value = this.value;
+      optSup.textContent = "⭐ " + this.value + " (SUP)";
+      pgSelect.appendChild(optSup);
       (supPg[this.value] || []).forEach(pg => themOption(pgSelect, pg));
     });
 
