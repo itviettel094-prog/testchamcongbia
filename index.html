@@ -1279,17 +1279,17 @@ function themOption(select, text, soThuTu) {
 
     function csMoDanhSachCuaHang(filter) {
       const box = document.getElementById("csDsCuaHang");
-      const ten = Object.keys(cuaHang).sort(function(a, b) { return a.localeCompare(b, "vi"); });
+      const dsUT = layDsCuaHangUuTien();
       const f = chuanKhoa(filter || "");
-      const loc = ten.filter(function(t) { return !f || chuanKhoa(t).indexOf(f) !== -1; });
+      const loc = dsUT.filter(function(x) { return !f || chuanKhoa(x.t).indexOf(f) !== -1; });
       if (!loc.length) { box.innerHTML = '<div style="text-align:center;color:#6b7280;font-size:12px;padding:8px">Không tìm thấy cửa hàng nào.</div>'; return; }
-      box.innerHTML = loc.map(function(t) {
+      box.innerHTML = loc.map(function(x) { const t = x.t;
         return '<label style="display:flex;align-items:center;gap:6px;padding:4px 2px;cursor:pointer;font-size:12px;border-bottom:1px solid #f0f0f0;text-align:left;text-transform:none;font-weight:400">'
           + '<input type="checkbox" class="csCheck" value="' + escHtml(t) + '" ' + (csChon[t] ? "checked" : "") + ' style="width:16px;height:16px;flex:none;padding:0"> '
-          + '<span>' + escHtml(t) + '</span></label>';
+          + '<span' + (x.mau ? ' style="color:' + x.mau + ';font-weight:bold"' : '') + '>' + x.stt + '. ' + escHtml(t) + '</span></label>';
       }).join("");
     }
-    function csCapNhatDem() {
+    function layDsCuaHangUuTien() { const dau = [], con = []; Object.keys(cuaHang).forEach(function(t) { const dc = chuanKhoa(cuaHang[t] || ""); let idx = -1; for (let i = 0; i < UU_TIEN_CH.length; i++) { if (chuanKhoa(UU_TIEN_CH[i].ten) === chuanKhoa(t) && chuanKhoa(UU_TIEN_CH[i].diaChi) === dc) { idx = i; break; } } if (idx >= 0) dau.push({ t: t, i: idx }); else con.push(t); }); dau.sort(function(a, b) { return a.i - b.i; }); con.sort(function(a, b) { return a.localeCompare(b, "vi"); }); const kq = []; dau.forEach(function(x, n) { kq.push({ t: x.t, mau: MAU_CAU_VONG[n % MAU_CAU_VONG.length] }); }); con.forEach(function(t) { kq.push({ t: t, mau: "" }); }); kq.forEach(function(x, i) { x.stt = i + 1; }); return kq; } function csCapNhatDem() {
       anhCapNhatDsCh();
       const n = Object.keys(csChon).length;
       document.getElementById("csDem").textContent = n
