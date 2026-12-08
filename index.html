@@ -750,7 +750,7 @@ function fetchThuLai(url, opts, lan) {
     return new Promise(function(ok) { setTimeout(ok, 2500 * (lan + 1)); }).then(function() { return fetchThuLai(url, opts, lan + 1); });
   });
 }
-let supPg = {}, cuaHang = {}, gioMacDinhPG = {}, adminToken = "", choPhepChonNgay = false;
+let supPg = {}, cuaHang = {}, gioMacDinhPG = {}, adminToken = "", choPhepChonNgay = false, choPhepSuaGio = false;
 
     function apDungKhoaNgay() {
       document.getElementById("ngay").disabled = !(adminToken || choPhepChonNgay);
@@ -775,16 +775,29 @@ let supPg = {}, cuaHang = {}, gioMacDinhPG = {}, adminToken = "", choPhepChonNga
     });
 
     function apDungKhoaGio() {
-      const mo = !!adminToken && document.getElementById("gioToggle").checked;
+      const mo = choPhepSuaGio;
       document.getElementById("gioBatDau").disabled = !mo;
       document.getElementById("gioKetThuc").disabled = !mo;
       document.getElementById("gioToggle").disabled = !adminToken;
       document.getElementById("ngayToggle").disabled = !adminToken;
     }
     document.getElementById("gioToggle").addEventListener("change", function() {
-      try { sessionStorage.setItem("cc_gioToggle", this.checked ? "1" : "0"); } catch (e) {}
-      apDungKhoaGio();
-      showPill(this.checked ? "🔓" : "🔒", this.checked ? "Đã bật sửa giờ làm việc" : "Đã khóa giờ làm việc", this.checked ? "pill-blue" : "pill-orange", 2000);
+      const cb = this, bat = cb.checked;
+      showProcessingOverlay("Đang cập nhật quyền sửa giờ...");
+      google.script.run
+        .withSuccessHandler(function(res) {
+          hideProcessingOverlay();
+          if (res.ok) {
+            choPhepSuaGio = bat;
+            apDungKhoaGio();
+            showPill(bat ? "🔓" : "🔒", bat ? "Mọi người được sửa giờ làm việc" : "Chỉ dùng giờ mặc định của PG", bat ? "pill-blue" : "pill-orange", 2500);
+          } else { cb.checked = !bat; showToast(res.message, true); }
+        })
+        .withFailureHandler(function(err) {
+          hideProcessingOverlay(); cb.checked = !bat;
+          showToast("Lỗi: " + err.message, true);
+        })
+        .adminDatChoPhepSuaGio(adminToken, bat);
     });
 
     // =====================================================================
@@ -1119,21 +1132,53 @@ function themOption(select, text, soThuTu) {
       });
     })();
 
-    // ===== Tải dữ liệu form =====
-    google.script.run
-      .withSuccessHandler(function(d) {
-        supPg = d.supPg || {};
-        cuaHang = d.cuaHang || {};
-        document.getElementById("ngay").value = d.ngayIso;
-        choPhepChonNgay = !!d.choPhepChonNgay;
-        apDungKhoaNgay();
-        themDsUuTien(document.getElementById("sup"), Object.keys(supPg), UU_TIEN_SUP);
-        themDsUuTien(document.getElementById("noiLamViec"), Object.keys(cuaHang), UU_TIEN_CH, true);
-        (d.chuongTrinh || []).forEach(ct => themOption(document.getElementById("chuongTrinh"), ct));
-        gioMacDinhPG = d.gioMacDinhPG || {};
-      })
-      .withFailureHandler(function(err) { showToast("Lỗi tải dữ liệu: " + err.message, true); })
-      .layDuLieuForm();
+    // ===== Tải dữ liệu form (timeout + tự thử lại + nút tải lại) =====
+    let daTaiForm = false;
+    function hienBaoTaiLai(hien) {
+      let b = document.getElementById("bannerTaiLai");
+      if (!hien) { if (b) b.remove(); return; }
+      if (b) return;
+      b = document.createElement("div");
+      b.id = "bannerTaiLai";
+      b.style.cssText = "background:#fff3cd;border:1.5px solid #e67e00;color:#8a5200;border-radius:10px;padding:8px 10px;margin:0 0 8px;font-size:.78rem;font-weight:600;text-align:center";
+      b.innerHTML = '⚠️ Chưa tải được dữ liệu (mạng chậm hoặc máy chủ bận).<br>Bấm nút dưới đây, hoặc kéo xuống để làm mới trang.'
+        + '<button type="button" id="btnTaiLaiForm" style="margin-top:6px;padding:6px">🔄 Tải lại dữ liệu</button>';
+      const cb = document.querySelector(".card-body");
+      cb.insertBefore(b, cb.firstChild);
+      document.getElementById("btnTaiLaiForm").addEventListener("click", function() { hienBaoTaiLai(false); taiDuLieuForm(0); });
+    }
+    function taiDuLieuForm(lan) {
+      if (daTaiForm) return;
+      let xong = false;
+      function thatBai() {
+        if (daTaiForm) return;
+        if (lan < 2) setTimeout(function() { taiDuLieuForm(lan + 1); }, 1500);
+        else hienBaoTaiLai(true);
+      }
+      const timer = setTimeout(function() { if (!xong) { xong = true; thatBai(); } }, 15000);
+      google.script.run
+        .withSuccessHandler(function(d) {
+          clearTimeout(timer);
+          if (daTaiForm) return;
+          if (!d) { if (!xong) { xong = true; thatBai(); } return; }
+          xong = true; daTaiForm = true; hienBaoTaiLai(false);
+          supPg = d.supPg || {};
+          cuaHang = d.cuaHang || {};
+          document.getElementById("ngay").value = d.ngayIso;
+          choPhepChonNgay = !!d.choPhepChonNgay;
+          apDungKhoaNgay();
+          themDsUuTien(document.getElementById("sup"), Object.keys(supPg), UU_TIEN_SUP);
+          themDsUuTien(document.getElementById("noiLamViec"), Object.keys(cuaHang), UU_TIEN_CH, true);
+          (d.chuongTrinh || []).forEach(ct => themOption(document.getElementById("chuongTrinh"), ct));
+          choPhepSuaGio = !!d.choPhepSuaGio;
+          document.getElementById("gioToggle").checked = choPhepSuaGio;
+          apDungKhoaGio();
+          gioMacDinhPG = d.gioMacDinhPG || {};
+        })
+        .withFailureHandler(function() { clearTimeout(timer); if (!xong) { xong = true; thatBai(); } })
+        .layDuLieuForm();
+    }
+    taiDuLieuForm(0);
 
     google.script.run.withSuccessHandler(function(v) {
       document.getElementById("verStrip").innerHTML = "Phiên bản: <b>" + v.version + "</b> - Cập nhật lúc (" + v.dateStr + ")";
@@ -1594,7 +1639,7 @@ function themOption(select, text, soThuTu) {
       const lkDMK = document.getElementById("linkDoiMkAdmin");
       if (lkDMK) lkDMK.style.display = bat ? "inline" : "none";
       document.getElementById("toggleWrap").style.display = bat ? "flex" : "none";
-      if (!bat) { document.getElementById("gioToggle").checked = false; }
+      if (!bat) { document.getElementById("gioToggle").checked = choPhepSuaGio; }
       apDungKhoaGio();
       if (!bat) {
         document.getElementById("modalThietBi").classList.remove("show");
@@ -1610,11 +1655,14 @@ function themOption(select, text, soThuTu) {
       document.getElementById("formToggle").style.display = bat ? "flex" : "none";
       if (!bat) { thuFormAdmin(false); }
       if (bat && !daLaAdmin) {
-        try { document.getElementById("gioToggle").checked = sessionStorage.getItem("cc_gioToggle") === "1"; } catch (e) {}
+
         apDungKhoaGio();
         google.script.run.withSuccessHandler(function(d) {
           choPhepChonNgay = !!d.choPhepChonNgay;
           document.getElementById("ngayToggle").checked = choPhepChonNgay;
+          choPhepSuaGio = !!d.choPhepSuaGio;
+          document.getElementById("gioToggle").checked = choPhepSuaGio;
+          apDungKhoaGio();
           apDungKhoaNgay();
         }).layDuLieuForm();
         thuFormAdmin(true); tuMoSauKhiVaoAdmin();
@@ -1673,6 +1721,8 @@ function themOption(select, text, soThuTu) {
           document.getElementById("ngay").value = d.ngayIso;
           choPhepChonNgay = !!d.choPhepChonNgay;
           apDungKhoaNgay();
+          choPhepSuaGio = !!d.choPhepSuaGio;
+          apDungKhoaGio();
         }).layDuLieuForm();
         return;
       }
