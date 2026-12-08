@@ -314,6 +314,9 @@
         <button type="button" id="btnChoDuyet" class="btnVien">⏳ Chờ phê duyệt</button>
         <button type="button" id="btnDuyet">Duyệt chấm công</button>
       </div>
+      <div class="btnRow" id="rowSupCK"><button type="button" id="btnXemBangSupCK" class="btnVien">📊 Bảng công SUP</button><button type="button" id="btnChoDuyetSupCK" class="btnVien">⏳ Chờ duyệt SUP</button></div>
+      <div>
+      </div>
 
       <div class="btnRow">
         <button type="button" id="btnChuongTrinh" style="display:none;background:#fff;color:#28a745;border:1.5px solid #28a745">Quản lý chương trình</button>
@@ -329,6 +332,7 @@
       </div>
 
 
+      
       <div id="ticker"><span id="tickerBell">&#128276;</span><div id="tickerMarquee"><span id="tickerText"></span></div></div>
     </div>
   </div>
@@ -437,6 +441,16 @@
     </div>
   </div>
 
+  <div id="modalChoDuyetSup" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);align-items:center;justify-content:center;padding:16px;z-index:57">
+    <div class="box" style="max-width:480px;max-height:85vh;display:flex;flex-direction:column">
+      <h3>Chờ duyệt công SUP</h3>
+      <div id="dsChoDuyetSup" style="overflow-y:auto;margin:8px 0;border-top:1px solid var(--border);font-size:13px;padding-top:8px"></div>
+      <div class="btns">
+        <button type="button" class="huy" id="btnLamMoiChoDuyetSup">🔄 Làm mới</button>
+        <button type="button" id="btnDongChoDuyetSup">Đóng</button>
+      </div>
+    </div>
+  </div>
   <!-- Cửa sổ duyệt chấm công -->
   <div id="modalDuyet">
     <div class="box">
@@ -1058,6 +1072,7 @@ function themOption(select, text, soThuTu) {
       });
       hideProcessingOverlay();
       xbDongCuaSoIn();
+      document.getElementById("modalChoDuyetSup").style.display = "none";
       document.getElementById("lockScreen").classList.add("active");
       clearInterval(khoaTimer);
       demNguoc(lockUntil);
@@ -1627,7 +1642,7 @@ function themOption(select, text, soThuTu) {
       apDungKhoaNgay();
       document.getElementById("badge").style.display = bat ? "block" : "none";
       document.getElementById("btnDuyet").style.display = bat ? "block" : "none";
-      document.getElementById("btnChoDuyet").style.display = bat ? "none" : "";
+      document.getElementById("btnChoDuyet").style.display = bat ? "none" : ""; document.getElementById("rowSupCK").style.display = bat ? "none" : "flex";
       if (bat) document.getElementById("modalChoDuyet").classList.remove("show");
 
       document.getElementById("btnThietBi").style.display = bat ? "block" : "none";
@@ -2241,6 +2256,54 @@ function themOption(select, text, soThuTu) {
     document.getElementById("btnDongOnline").addEventListener("click", function() {
       modalOnline.classList.remove("show");
     });
+
+    // ===== SUP: chờ duyệt + bảng công (chỉ xem) =====
+    const modalChoDuyetSup = document.getElementById("modalChoDuyetSup");
+    const dsChoDuyetSupEl = document.getElementById("dsChoDuyetSup");
+    function nhomChoDuyetSup(list) {
+      const nhom = {}, ds = [];
+      list.forEach(function(r) {
+        const k = r.sup + "|" + r.ngay + "|" + r.chuongTrinh;
+        if (!nhom[k]) { nhom[k] = { sup: r.sup, ngay: r.ngay, chuongTrinh: r.chuongTrinh, thoiGian: r.thoiGian, cuaHang: [] }; ds.push(nhom[k]); }
+        nhom[k].cuaHang.push(r.noiLamViec + (r.gio ? " (" + r.gio + ")" : ""));
+      });
+      return ds;
+    }
+    function taiSoChoDuyetSup() {
+      google.script.run.withSuccessHandler(function(list) {
+        const n = list ? nhomChoDuyetSup(list).length : 0;
+        document.getElementById("btnChoDuyetSupCK").textContent = "⏳ Chờ duyệt SUP" + (n ? " (" + n + ")" : "");
+      }).withFailureHandler(function() {}).congKhaiLayDanhSachChoDuyetSup();
+    }
+    function taiDsChoDuyetSupXem() {
+      dsChoDuyetSupEl.textContent = "Đang tải...";
+      google.script.run
+        .withSuccessHandler(function(list) {
+          const ds = nhomChoDuyetSup(list || []);
+          document.getElementById("btnChoDuyetSupCK").textContent = "⏳ Chờ duyệt SUP" + (ds.length ? " (" + ds.length + ")" : "");
+          if (!ds.length) { dsChoDuyetSupEl.textContent = "✅ Không có yêu cầu SUP nào đang chờ duyệt."; return; }
+          dsChoDuyetSupEl.innerHTML = '<div style="text-align:center;font-weight:700;color:#dc3545;margin-bottom:6px">' + ds.length + ' yêu cầu đang chờ admin phê duyệt</div>'
+            + ds.map(function(g, i) {
+              return '<div class="tbCard"><div style="font-weight:700;color:#28a745">' + (i + 1) + '. 👤 SUP: ' + escHtml(g.sup) + '</div>'
+                + '<div>🏷️ ' + escHtml(g.chuongTrinh) + '</div>'
+                + '<div>📅 ' + escHtml(g.ngay) + ' · ' + g.cuaHang.length + ' cửa hàng</div>'
+                + g.cuaHang.map(function(c) { return '<div class="tbSub">📍 ' + escHtml(c) + '</div>'; }).join("")
+                + (g.thoiGian ? '<div class="tbSub">Gửi lúc: ' + escHtml(g.thoiGian) + '</div>' : '') + '</div>';
+            }).join("");
+        })
+        .withFailureHandler(function(err) { dsChoDuyetSupEl.textContent = ""; showToast("Lỗi: " + err.message, true); })
+        .congKhaiLayDanhSachChoDuyetSup();
+    }
+    document.getElementById("btnChoDuyetSupCK").addEventListener("click", function() { modalChoDuyetSup.style.display = "flex"; taiDsChoDuyetSupXem(); });
+    document.getElementById("btnLamMoiChoDuyetSup").addEventListener("click", function() { taiDsChoDuyetSupXem(); showPill("🔄", "Đã làm mới danh sách!", "", 2000); });
+    document.getElementById("btnDongChoDuyetSup").addEventListener("click", function() { modalChoDuyetSup.style.display = "none"; });
+    modalChoDuyetSup.addEventListener("click", function(e) { if (e.target === modalChoDuyetSup) modalChoDuyetSup.style.display = "none"; });
+    document.getElementById("btnXemBangSupCK").addEventListener("click", function() {
+      document.getElementById("modalXemBangSup").classList.add("show");
+      xsTaiDanhSachBang();
+    });
+    taiSoChoDuyetSup();
+    setInterval(taiSoChoDuyetSup, 120000);
 
     // ===== Ghi lịch sử truy cập =====
     google.script.run.ghiTruyCap({
@@ -3766,7 +3829,7 @@ function xbSpecBang(b) {
           xsTaiBang(xsSelect.value);
         })
         .withFailureHandler(function(err) { xsNoiDung.textContent = ""; showToast("Lỗi: " + err.message, true); })
-        .adminLayDanhSachBangCongSup(adminToken);
+        .congKhaiLayDanhSachBangCongSup();
     }
 
     function xsTaiBang(ten) {
@@ -3779,7 +3842,7 @@ function xbSpecBang(b) {
           xsVeDanhSach();
         })
         .withFailureHandler(function(err) { xsNoiDung.textContent = ""; showToast("Lỗi: " + err.message, true); })
-        .adminLayBangCongSup(adminToken, ten);
+        .congKhaiLayBangCongSup(ten);
     }
 
     function xsVeDanhSach() {
@@ -3910,10 +3973,10 @@ function xbSpecBang(b) {
         .withSuccessHandler(function(res) {
           hideProcessingOverlay();
           if (!res.ok) { showToast(res.message, true); return; }
-          xsVeChiTiet(res); anhSupThemMuc(res);
+          xsVeChiTiet(res); if (adminToken) anhSupThemMuc(res);
         })
         .withFailureHandler(function(err) { hideProcessingOverlay(); showToast("Lỗi: " + err.message, true); })
-        .adminLayChiTietCongSup(adminToken, xsBang.ten, r.sup);
+        .congKhaiLayChiTietCongSup(xsBang.ten, r.sup);
     });
 
     document.getElementById("btnXemBangSup").addEventListener("click", function() {
