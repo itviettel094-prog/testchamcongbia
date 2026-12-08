@@ -782,6 +782,7 @@ let supPg = {}, cuaHang = {}, gioMacDinhPG = {}, adminToken = "", choPhepChonNga
       document.getElementById("ngayToggle").disabled = !adminToken;
     }
     document.getElementById("gioToggle").addEventListener("change", function() {
+      try { sessionStorage.setItem("cc_gioToggle", this.checked ? "1" : "0"); } catch (e) {}
       apDungKhoaGio();
       showPill(this.checked ? "🔓" : "🔒", this.checked ? "Đã bật sửa giờ làm việc" : "Đã khóa giờ làm việc", this.checked ? "pill-blue" : "pill-orange", 2000);
     });
@@ -1579,7 +1580,6 @@ function themOption(select, text, soThuTu) {
 
     function batCheDoAdmin(bat) {
       apDungKhoaNgay();
-      document.getElementById("ngayToggle").checked = choPhepChonNgay;
       document.getElementById("badge").style.display = bat ? "block" : "none";
       document.getElementById("btnDuyet").style.display = bat ? "block" : "none";
       document.getElementById("btnChoDuyet").style.display = bat ? "none" : "";
@@ -1609,7 +1609,16 @@ function themOption(select, text, soThuTu) {
       window._dangAdminUI = bat;
       document.getElementById("formToggle").style.display = bat ? "flex" : "none";
       if (!bat) { thuFormAdmin(false); }
-      if (bat && !daLaAdmin) { thuFormAdmin(true); tuMoSauKhiVaoAdmin(); }
+      if (bat && !daLaAdmin) {
+        try { document.getElementById("gioToggle").checked = sessionStorage.getItem("cc_gioToggle") === "1"; } catch (e) {}
+        apDungKhoaGio();
+        google.script.run.withSuccessHandler(function(d) {
+          choPhepChonNgay = !!d.choPhepChonNgay;
+          document.getElementById("ngayToggle").checked = choPhepChonNgay;
+          apDungKhoaNgay();
+        }).layDuLieuForm();
+        thuFormAdmin(true); tuMoSauKhiVaoAdmin();
+      }
       gear.classList.toggle("on", bat);
       kiemTraSoChoDuyet();
       gear.title = bat ? "Đăng xuất admin" : "Admin";
@@ -3325,6 +3334,7 @@ function xbSpecBang(b) {
       google.script.run.withSuccessHandler(function(d) {
         supPg = d.supPg || {};
         gioMacDinhPG = d.gioMacDinhPG || {};
+        if (!adminToken) { choPhepChonNgay = !!d.choPhepChonNgay; apDungKhoaNgay(); }
         const sel = document.getElementById("sup"), pgSel = document.getElementById("pg");
         const supCu = sel.value, pgCu = pgSel.value;
         sel.innerHTML = '<option value="">-- Chọn SUP --</option>';
