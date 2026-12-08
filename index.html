@@ -1174,7 +1174,6 @@ function themOption(select, text, soThuTu) {
     });
     let dsNoiNhieuDaVe = false;
     function veDsNoiNhieu() {
-      if (dsNoiNhieuDaVe) return;
       const box = document.getElementById("noiNhieuList");
       const tmp = document.createElement("select");
       themDsUuTien(tmp, Object.keys(cuaHang), UU_TIEN_CH, true);
@@ -1208,7 +1207,13 @@ function themOption(select, text, soThuTu) {
       document.getElementById("noiNhieuWrap").style.display = nhieu ? "block" : "none";
       sel.style.display = nhieu ? "none" : "";
       sel.required = !nhieu;
-      if (nhieu) { veDsNoiNhieu(); capNhatDiaChiNhieu(); }
+      if (nhieu) {
+        google.script.run.withSuccessHandler(function(d) {
+          cuaHang = d.cuaHang || {};
+          veDsNoiNhieu();
+          capNhatDiaChiNhieu();
+        }).layDuLieuForm();
+      }
       else document.getElementById("diaChi").value = cuaHang[sel.value] || "";
     }
     const anhNoi = {};
