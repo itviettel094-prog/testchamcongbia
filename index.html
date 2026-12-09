@@ -1418,7 +1418,16 @@ function themOption(select, text, soThuTu) {
     });
 
     document.getElementById("pg").addEventListener("change", function() {
-      if (this.value === "__SUP__" || /^sup\s*-\s*/i.test(String(this.value || "").trim())) { datCheDoSup(true); return; }
+      if (this.value === "__SUP__" || /^sup\s*-\s*/i.test(String(this.value || "").trim())) {
+        datCheDoSup(true);
+        const tenSup = "Sup - " + document.getElementById("sup").value;
+        const gioSup = gioMacDinhPG[tenSup];
+        if (gioSup) {
+          document.getElementById("gioBatDau").value = gioSup.gioBatDau || "";
+          document.getElementById("gioKetThuc").value = gioSup.gioKetThuc || "";
+        }
+        return;
+      }
       if (window.cheDoSup) datCheDoSup(false);
       const gio = gioMacDinhPG[this.value];
       if (gio) {
