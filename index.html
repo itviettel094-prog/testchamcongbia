@@ -605,6 +605,8 @@
       <div class="xbBtns">
         <button type="button" class="huy" id="btnXsQuayLai" style="display:none">← Quay lại</button>
         <button type="button" class="huy" id="btnXsLamMoi">🔄 Làm mới</button>
+        <button type="button" id="btnXsXemPptx" style="display:none;background:#1976d2">👁️ Xem báo cáo PPTX</button>
+        <button type="button" id="btnXsTaiPptx" style="display:none;background:#e67e00">📥 Tải ảnh chấm công PPTX</button>
         <button type="button" id="btnXsDong">Đóng</button>
       </div>
     </div>
@@ -3804,11 +3806,14 @@ function xbSpecBang(b) {
     const xsSelect = document.getElementById("xsSelect");
     const xsNoiDung = document.getElementById("xsNoiDung");
     const btnXsQuayLai = document.getElementById("btnXsQuayLai");
-    let xsBang = null, xsCheDo = "ds";
+    let xsBang = null, xsCheDo = "ds", xsChiTiet = null;
 
     function xsVeCheDo(cheDo) {
       xsCheDo = cheDo;
       btnXsQuayLai.style.display = cheDo === "ct" ? "block" : "none";
+      const hienBC = (cheDo === "ct" && adminToken) ? "block" : "none";
+      document.getElementById("btnXsXemPptx").style.display = hienBC;
+      document.getElementById("btnXsTaiPptx").style.display = hienBC;
       document.getElementById("xsTieuDe").textContent = cheDo === "ct" ? "Chi tiết công SUP" : "Bảng công SUP";
     }
 
@@ -3974,6 +3979,7 @@ function xbSpecBang(b) {
     }
 
     function xsVeChiTiet(d) {
+      xsChiTiet = d;
       xsVeCheDo("ct");
       let html = '<div class="xbHead"><div class="n">' + escHtml(d.sup) + '</div>'
         + '<div class="s">' + escHtml(d.chuongTrinh) + '  |  Tháng ' + escHtml(d.thang) + '/' + escHtml(d.nam) + '</div></div>';
@@ -4011,7 +4017,86 @@ function xbSpecBang(b) {
         .congKhaiLayChiTietCongSup(xsBang.ten, r.sup);
     });
 
-    document.getElementById("btnXemBangSup").addEventListener("click", function() {
+    // ----- Báo cáo PPTX của SUP: Xem (chọn Google Slides / PDF) + Tải .pptx -----
+function b64ToBlob(b64, mime) {
+  const bin = atob(b64), arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+}
+
+function xsLayBaoCao(dinhDang, thongBao, cb, onFail) {
+  if (!xsChiTiet || !adminToken) { if (onFail) onFail(); return; }
+  showProcessingOverlay(thongBao);
+  google.script.run
+    .withSuccessHandler(function(res) {
+      hideProcessingOverlay();
+      if (!res.ok) { showToast(res.message, true); if (onFail) onFail(); return; }
+      cb(res);
+    })
+    .withFailureHandler(function(err) {
+      hideProcessingOverlay(); showToast("Lỗi: " + err.message, true); if (onFail) onFail();
+    })
+    .adminLayBaoCaoSup(adminToken, xsChiTiet.sup, xsChiTiet.thang, xsChiTiet.nam, dinhDang);
+}
+
+function xsMoLinkSlides() {
+  const w = window.open("", "_blank");
+  xsLayBaoCao("link", "Đang lấy link Google Slides...", function(res) {
+    if (w) w.location.href = res.url;
+    else showToast("Trình duyệt chặn cửa sổ mới. Hãy cho phép popup rồi thử lại.", true);
+  }, function() { if (w) w.close(); });
+}
+
+function xsXemPdf() {
+  xsLayBaoCao("pdf", "Đang tải báo cáo để xem...", function(res) {
+    const url = URL.createObjectURL(b64ToBlob(res.data, "application/pdf"));
+    const ov = document.createElement("div");
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:9700;display:flex;flex-direction:column;padding:8px";
+    ov.innerHTML = '<div style="background:#28a745;color:#fff;padding:8px 12px;border-radius:10px 10px 0 0;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">'
+      + '<b style="font-size:13px">📑 ' + escHtml(res.ten.replace(/\.pdf$/, "")) + '</b>'
+      + '<div style="display:flex;gap:6px"><a href="' + url + '" target="_blank" style="color:#fff;font-size:12px;font-weight:700;align-self:center">Mở tab mới</a>'
+      + '<button type="button" id="xsDongXemPptx" style="width:auto;margin:0;padding:5px 12px;background:rgba(255,255,255,.2);border:1.5px solid #fff">✕ Đóng</button></div></div>'
+      + '<iframe src="' + url + '" style="flex:1;border:0;background:#fff;border-radius:0 0 10px 10px"></iframe>';
+    document.body.appendChild(ov);
+    document.getElementById("xsDongXemPptx").addEventListener("click", function() { ov.remove(); URL.revokeObjectURL(url); });
+  });
+}
+
+document.getElementById("btnXsXemPptx").addEventListener("click", function() {
+  if (!xsChiTiet) return;
+  const ov = document.createElement("div");
+  ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9600";
+  ov.innerHTML = '<div class="box" style="text-align:center;max-width:300px"><h3>Xem báo cáo PPTX</h3>'
+    + '<div style="font-size:12px;color:#555;margin:6px 0">SUP: <b>' + escHtml(xsChiTiet.sup) + '</b> · Tháng ' + escHtml(xsChiTiet.thang) + '/' + escHtml(xsChiTiet.nam) + '</div>'
+    + '<button type="button" data-k="link" style="background:#28a745">🔗 Mở bằng Google Slides</button>'
+    + '<button type="button" data-k="pdf" style="background:#1976d2">📑 Xem trước PDF</button>'
+    + '<button type="button" class="huy" data-k="0">Đóng</button></div>';
+  ov.addEventListener("click", function(e) {
+    const b = e.target.closest("button[data-k]");
+    if (!b && e.target !== ov) return;
+    document.body.removeChild(ov);
+    if (!b) return;
+    const k = b.getAttribute("data-k");
+    if (k === "link") xsMoLinkSlides();
+    else if (k === "pdf") xsXemPdf();
+  });
+  document.body.appendChild(ov);
+});
+
+document.getElementById("btnXsTaiPptx").addEventListener("click", function() {
+  xsLayBaoCao("pptx", "Đang tạo file PPTX của " + (xsChiTiet ? xsChiTiet.sup : "") + "...", function(res) {
+    const blob = b64ToBlob(res.data, "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = res.ten;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function() { URL.revokeObjectURL(url); }, 10000);
+    showToast("✅ Đã tải: " + res.ten);
+    showPill("📥", "Đã tải file PPTX", "pill-orange", 3000);
+  });
+});
+
+document.getElementById("btnXemBangSup").addEventListener("click", function() {
       modalXS.classList.add("show");
       xsTaiDanhSachBang();
     });
