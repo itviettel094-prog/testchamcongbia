@@ -2874,6 +2874,14 @@ function themOption(select, text, soThuTu) {
         + '<button type="button" onclick="xbTaiPdfHienTai()" style="background:#e67e00;margin-top:4px">📥 PDF PHIẾU</button>'
         + '<button type="button" onclick="xbXuatExcelHienTai(this)" style="background:#1e7e34;margin-top:4px">📊 EXCEL PHIẾU</button></div>';
 
+      if (adminToken) {
+        window.dsPptxPG = Array.from(new Set(d.ngay.map(function(n) { return n.noi; }).filter(Boolean)));
+        html += '<div class="xbBtns" style="max-width:420px;margin:0 auto 6px;">'
+          + window.dsPptxPG.map(function(ch, i) {
+            return '<button type="button" onclick="xbTaiPptx(\'PG\', window.dsPptxPG[' + i + '], xbChiTiet.thang, xbChiTiet.nam, this)" style="background:#c43e1c;margin-top:4px">📽️ PPTX: ' + escHtml(ch) + '</button>';
+          }).join("") + '</div>';
+      }
+
       const lam = {};
       d.ngay.forEach(function(n) { lam[n.d] = true; });
       html += '<div class="xbSecTitle">📅 LỊCH THÁNG</div><div class="xbCal">';
@@ -4003,6 +4011,15 @@ function xbSpecBang(b) {
         + '<div class="s">' + escHtml(d.chuongTrinh) + '  |  Tháng ' + escHtml(d.thang) + '/' + escHtml(d.nam) + '</div></div>';
       html += '<div class="xbInfo"><div class="r"><span>Tổng số cửa hàng</span><span>' + d.tongCuaHang + ' cửa hàng</span></div>'
         + '<div class="r"><span>Tổng công (÷3, không làm tròn)</span><span style="color:#e67e00;font-weight:900;">' + d.tong.toFixed(2) + ' công</span></div></div>';
+      window.xsChiTiet = d;
+      if (adminToken) {
+        html += '<div class="xbBtns" style="max-width:420px;margin:6px auto;">'
+          + '<button type="button" onclick="xbMoCuaSoIn(xsSpecPhieu(window.xsChiTiet))" style="background:#1976d2;margin-top:4px">🖨️ IN</button>'
+          + '<button type="button" onclick="xbTaiPdf(xsSpecPhieu(window.xsChiTiet), this)" style="background:#e67e00;margin-top:4px">📥 PDF</button>'
+          + '<button type="button" onclick="xsXuatExcel(this)" style="background:#1e7e34;margin-top:4px">📊 EXCEL</button>'
+          + '<button type="button" onclick="xbTaiPptx(\'SUP\', window.xsChiTiet.sup, window.xsChiTiet.thang, window.xsChiTiet.nam, this)" style="background:#c43e1c;margin-top:4px">📽️ PPTX ẢNH</button></div>';
+      }
+      html += '<div class="xbSecTitle">📅 LỊCH THÁNG</div>' + xsLich(d);
       html += '<div class="xbSecTitle">🗓️ CHI TIẾT TỪNG NGÀY</div>';
       if (!d.ngay.length) {
         html += '<div style="text-align:center;color:#6b7280">Chưa có ngày nào.</div>';
@@ -4017,6 +4034,100 @@ function xbSpecBang(b) {
         }).join("");
       }
       xsNoiDung.innerHTML = html;
+    }
+
+    function xsLich(d) {
+      const thuDau = new Date(Number(d.nam), Number(d.thang) - 1, 1).getDay();
+      const soNgay = new Date(Number(d.nam), Number(d.thang), 0).getDate();
+      const lam = {};
+      d.ngay.forEach(function(n) { lam[n.d] = true; });
+      let h = '<div class="xbCal">';
+      XB_THU.forEach(function(t) { h += '<div class="th">' + t + '</div>'; });
+      for (let i = 0; i < thuDau; i++) h += '<div></div>';
+      for (let day = 1; day <= soNgay; day++) {
+        h += '<div class="ng' + (lam[day] ? ' co' : '') + ((thuDau + day - 1) % 7 === 0 ? ' cn' : '') + '">' + day + '</div>';
+      }
+      return h + '</div>';
+    }
+
+    // Mỗi cửa hàng 1 dòng, công của ngày ghi ở dòng đầu tiên trong ngày
+    function xsDong(d) {
+      const ds = [];
+      d.ngay.forEach(function(n) {
+        n.cuaHang.forEach(function(c, j) {
+          ds.push([ds.length + 1, n.ngay, n.thu, c.noi, c.gio, j ? "" : Number((n.cuaHang.length / 3).toFixed(2))]);
+        });
+      });
+      return ds;
+    }
+
+    function xsSpecPhieu(d) {
+      const bd = 'border:1px solid #ddd;padding:5px 4px;font-size:11px;text-align:center;';
+      const head = '<div style="text-align:center;color:#28a745;font-weight:bold;font-size:15px">PHIẾU CÔNG CHI TIẾT SUP</div>'
+        + '<div style="text-align:center;font-size:12px;margin:4px 0"><b>' + escHtml(d.sup) + '</b> | ' + escHtml(d.chuongTrinh) + ' | Tháng ' + escHtml(d.thang) + '/' + escHtml(d.nam) + '</div>'
+        + '<div style="text-align:center;font-size:11px;color:#666">Người yêu cầu xuất: ' + escHtml(xbNguoiXuat()) + ' | ' + escHtml(d.gioXuat || xbGioXuat()) + '</div>'
+        + xsLich(d);
+      const thead = '<thead><tr style="background:#28a745;color:#fff">'
+        + ["STT", "Ngày", "Thứ", "Cửa hàng", "Giờ làm", "Công ngày"].map(function(t) { return '<th style="' + bd + '">' + t + '</th>'; }).join("")
+        + '</tr></thead>';
+      const rows = xsDong(d).map(function(r) {
+        return '<tr>' + r.map(function(v) { return '<td style="' + bd + '">' + escHtml(v) + '</td>'; }).join("") + '</tr>';
+      });
+      const footer = '<div style="text-align:right;font-weight:bold;color:#e67e00;margin-top:10px">TỔNG: ' + d.tongCuaHang + ' cửa hàng = ' + d.tong.toFixed(2) + ' công</div>'
+        + '<div style="display:flex;justify-content:space-between;margin-top:20px;font-size:11px">'
+        + '<div style="text-align:center">Người lập phiếu<br><i>(Ký, ghi rõ họ tên)</i></div>'
+        + '<div style="text-align:center">Người phê duyệt<br><i>(Ký, ghi rõ họ tên)</i></div></div>';
+      return { landscape: false, head: head, thead: thead, rows: rows, footer: footer, tableStyle: '',
+        title: "Phiếu công SUP " + d.sup,
+        fileName: "CongSUP_" + xbTenFile(d.sup) + "_T" + d.thang + "-" + d.nam + ".pdf" };
+    }
+
+    function xsXuatExcel(btn) {
+      const d = window.xsChiTiet;
+      const aoa = [
+        ["PHIẾU CÔNG CHI TIẾT SUP - " + d.sup],
+        ["Chương trình: " + d.chuongTrinh + "   |   Tháng " + d.thang + "/" + d.nam],
+        ["Tổng số cửa hàng: " + d.tongCuaHang],
+        ["Người yêu cầu xuất: " + xbNguoiXuat() + "   |   " + (d.gioXuat || xbGioXuat())],
+        [],
+        ["STT", "Ngày", "Thứ", "Cửa hàng", "Giờ làm", "Công ngày"]
+      ].concat(xsDong(d));
+      if (!d.ngay.length) aoa.push(["", "", "", "Chưa có ngày công nào.", "", ""]);
+      const d1 = aoa.length - 1;
+      aoa.push(["Tổng công trong tháng", "", "", "", "", Number(d.tong.toFixed(2))]);
+      xbTaiExcel({ aoa: aoa, dongXanh: [0, aoa.length - 1],
+        meta: { nCols: 6, hdr: 5, d0: 6, d1: d1, w: [5, 12, 6, 36, 15, 10], merge: [0, 1, 2, 3], left: [3], sun: [] } },
+        "CongSUP", "CongSUP_" + xbTenFile(d.sup) + "_T" + d.thang + "-" + d.nam + ".xlsx", btn);
+    }
+
+    function xbTaiPptx(loai, ten, thang, nam, btn) {
+      const manh = [];
+      btn.disabled = true;
+      showProcessingOverlay("Đang tải PPTX...");
+      clearTimeout(window._poTimer);
+      function xong() { hideProcessingOverlay(); btn.disabled = false; }
+      function tai(i) {
+        google.script.run
+          .withSuccessHandler(function(res) {
+            if (!res.ok) { xong(); showToast(res.message, true); return; }
+            const s = atob(res.data), u = new Uint8Array(s.length);
+            for (let k = 0; k < s.length; k++) u[k] = s.charCodeAt(k);
+            manh.push(u);
+            if (i + 1 < res.tongPhan) {
+              updateProcessingOverlayMsg("Đang tải PPTX: phần " + (i + 2) + "/" + res.tongPhan + "...");
+              tai(i + 1); return;
+            }
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(new Blob(manh, { type: "application/vnd.openxmlformats-officedocument.presentationml.presentation" }));
+            a.download = res.tenFile;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(function() { URL.revokeObjectURL(a.href); }, 60000);
+            xong(); showToast("✅ Đã tải: " + res.tenFile);
+          })
+          .withFailureHandler(function(err) { xong(); showToast("Lỗi: " + err.message, true); })
+          .adminTaiPptx(adminToken, loai, ten, thang, nam, i);
+      }
+      tai(0);
     }
 
     xsNoiDung.addEventListener("click", function(e) {
